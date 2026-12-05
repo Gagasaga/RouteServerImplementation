@@ -4,153 +4,146 @@
 import os
 
 from launch import LaunchDescription
-from launch.actions import SetEnvironmentVariable
-from launch_ros.actions import Node, LoadComposableNodes
-from launch_ros.descriptions import ComposableNode
+from launch_ros.actions import Node
 from ament_index_python.packages import get_package_share_directory
 
 
 def generate_launch_description():
 
     package_name = 'titan_nav'
+    share = get_package_share_directory(package_name)
 
-    params_file = os.path.join(
-        get_package_share_directory(package_name),
-        'config',
-        'route.yaml'
-    )
-
-    map_file = os.path.join(
-        get_package_share_directory(package_name),
-        'maps',
-        'warehouse_map.yaml'
-    )
-
-    lifecycle_nodes = [
-    'map_server',
-    'amcl',
-    'global_costmap',
-    'local_costmap',
-    'controller_server',
-    'route_server',
-    'bt_navigator',
-    'velocity_smoother'
-    ]
-
+    params_file = os.path.join(share, 'config', 'route.yaml')
+    map_file = os.path.join(share, 'maps', 'warehouse_map.yaml')
+    graph_file = os.path.join(share, 'maps', 'warehouse_graph_fixed.geojson')
+    route_bt_xml = os.path.join(share, 'config', 'route_nav.xml')
+    rviz_config = os.path.join(share, 'config', 'route.rviz')
 
     remappings = [
         ('/tf', 'tf'),
-        ('/tf_static', 'tf_static')
+        ('/tf_static', 'tf_static'),
     ]
 
-    stdout_linebuf_envvar = SetEnvironmentVariable(
-        'RCUTILS_LOGGING_BUFFERED_STREAM', '1'
+    map_server = Node(
+        package='nav2_map_server',
+        executable='map_server',
+        name='map_server',
+        output='screen',
+        parameters=[{
+            'use_sim_time': True,
+            'yaml_filename': map_file,
+        }],
+        remappings=remappings,
     )
 
-    # Nav2 container
-    nav2_container = Node(
-        package='rclcpp_components',
-        executable='component_container_isolated',
-        name='nav2_container',
+    amcl = Node(
+        package='nav2_amcl',
+        executable='amcl',
+        name='amcl',
         output='screen',
         parameters=[params_file],
-        remappings=remappings
+        remappings=remappings,
     )
 
-    load_composable_nodes = LoadComposableNodes(
-        target_container='nav2_container',
-        composable_node_descriptions=[
+    planner_server = Node(
+        package='nav2_planner',
+        executable='planner_server',
+        name='planner_server',
+        output='screen',
+        parameters=[params_file],
+        remappings=remappings,
+    )
 
-            ComposableNode(
-                package='nav2_controller',
-                plugin='nav2_controller::ControllerServer',
-                name='controller_server',
-                parameters=[params_file],
-                remappings=remappings + [
-                    ('cmd_vel', 'cmd_vel_nav')
-                ],
-            ),
+    behavior_server = Node(
+        package='nav2_behaviors',
+        executable='behavior_server',
+        name='behavior_server',
+        output='screen',
+        parameters=[params_file],
+        remappings=remappings + [('cmd_vel', 'cmd_vel_nav')],
+    )
 
-            ComposableNode(
-                package='nav2_route',
-                plugin='nav2_route::RouteServer',
-                name='route_server',
-                parameters=[params_file],
-                remappings=remappings,
-            ),
+    controller_server = Node(
+        package='nav2_controller',
+        executable='controller_server',
+        name='controller_server',
+        output='screen',
+        parameters=[params_file],
+        remappings=remappings + [('cmd_vel', 'cmd_vel_nav')],
+    )
 
-            ComposableNode(
-                package='nav2_bt_navigator',
-                plugin='nav2_bt_navigator::BtNavigator',
-                name='bt_navigator',
-                parameters=[params_file],
-                remappings=remappings,
-            ),
+    route_server = Node(
+        package='nav2_route',
+        executable='route_server',
+        name='route_server',
+        output='screen',
+        parameters=[params_file, {'graph_filepath': graph_file}],
+        remappings=remappings,
+    )
 
-            ComposableNode(
-                package='nav2_velocity_smoother',
-                plugin='nav2_velocity_smoother::VelocitySmoother',
-                name='velocity_smoother',
-                parameters=[params_file],
-                remappings=remappings + [
-                    ('cmd_vel', 'cmd_vel_nav'),
-                    ('cmd_vel_smoothed', 'cmd_vel')
-                ],
-            ),
+    bt_navigator = Node(
+        package='nav2_bt_navigator',
+        executable='bt_navigator',
+        name='bt_navigator',
+        output='screen',
+        parameters=[params_file, {
+            'default_nav_to_pose_bt_xml': route_bt_xml,
+            'default_nav_through_poses_bt_xml': route_bt_xml,
+        }],
+        remappings=remappings,
+    )
 
-            ComposableNode(
-                package='nav2_map_server',
-                plugin='nav2_map_server::MapServer',
-                name='map_server',
-                parameters=[{
-                    'yaml_filename': map_file,
-                    'use_sim_time': True
-                }],
-                remappings=remappings,
-            ),
-
-            ComposableNode(
-                package='nav2_amcl',
-                plugin='nav2_amcl::AmclNode',
-                name='amcl',
-                parameters=[params_file],
-                remappings=remappings,
-            ),
-
-            # Global costmap
-            ComposableNode(
-                package='nav2_costmap_2d',
-                plugin='nav2_costmap_2d::Costmap2DROS',
-                name='global_costmap',
-                parameters=[params_file],
-                remappings=remappings,
-            ),
-
-            # Local costmap
-            ComposableNode(
-                package='nav2_costmap_2d',
-                plugin='nav2_costmap_2d::Costmap2DROS',
-                name='local_costmap',
-                parameters=[params_file],
-                remappings=remappings,
-            ),
-
-            ComposableNode(
-                package='nav2_lifecycle_manager',
-                plugin='nav2_lifecycle_manager::LifecycleManager',
-                name='lifecycle_manager_navigation',
-                parameters=[{
-                    'use_sim_time': True,
-                    'autostart': True,
-                    'node_names': lifecycle_nodes
-                }],
-            ),
+    velocity_smoother = Node(
+        package='nav2_velocity_smoother',
+        executable='velocity_smoother',
+        name='velocity_smoother',
+        output='screen',
+        parameters=[params_file],
+        remappings=remappings + [
+            ('cmd_vel', 'cmd_vel_nav'),
+            ('cmd_vel_smoothed', 'cmd_vel'),
         ],
     )
 
-    ld = LaunchDescription()
-    ld.add_action(stdout_linebuf_envvar)
-    ld.add_action(nav2_container)
-    ld.add_action(load_composable_nodes)
+    lifecycle_manager = Node(
+        package='nav2_lifecycle_manager',
+        executable='lifecycle_manager',
+        name='lifecycle_manager_navigation',
+        output='screen',
+        parameters=[{
+            'use_sim_time': True,
+            'autostart': True,
+            'node_names': [
+                'map_server',
+                'amcl',
+                'planner_server',
+                'controller_server',
+                'route_server',
+                'behavior_server',
+                'bt_navigator',
+                'velocity_smoother',
+            ],
+        }],
+    )
 
-    return ld
+    rviz = Node(
+        package='rviz2',
+        executable='rviz2',
+        name='rviz2',
+        output='screen',
+        arguments=['-d', rviz_config],
+        parameters=[{'use_sim_time': True}],
+    )
+
+    return LaunchDescription([
+        map_server,
+        amcl,
+        planner_server,
+        controller_server,
+        behavior_server,
+        route_server,
+        bt_navigator,
+        velocity_smoother,
+        lifecycle_manager,
+        rviz,
+    ])

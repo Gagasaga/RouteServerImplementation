@@ -28,6 +28,7 @@ def generate_launch_description():
         executable="robot_state_publisher",
         name="robot_state_publisher",
         parameters=[
+                    {'use_sim_time': True},
                     {'robot_description': Command( \
                     ['xacro ', join(titan_bot_path, 'urdf/titan.urdf'),
                     ' sim_ign:=', "true"
@@ -71,13 +72,6 @@ def generate_launch_description():
             ('/world/default/model/titan_nav/link/base_footprint/sensor/lidar/scan', '/scan'),
         ]
     )
-
-    rviz_node = Node(
-    package='rviz2',
-    executable='rviz2',
-    arguments=['-d', join(titan_bot_path, 'config', 'titan3.rviz')]
-)
-
 
     return LaunchDescription([
         DeclareLaunchArgument("position_x", default_value="0.0"),

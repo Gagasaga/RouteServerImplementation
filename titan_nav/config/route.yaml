@@ -7,21 +7,43 @@ amcl:
     alpha4: 0.2
     alpha5: 0.2
     base_frame_id: base_footprint
-    odom_frame_id: odom
+    beam_skip_distance: 0.5
+    beam_skip_error_threshold: 0.9
+    beam_skip_threshold: 0.3
+    do_beamskip: false
     global_frame_id: map
-    scan_topic: scan
-    min_particles: 500
+    lambda_short: 0.1
+    laser_likelihood_max_dist: 2.0
+    laser_max_range: 15.0
+    laser_min_range: 0.3
+    laser_model_type: likelihood_field
+    max_beams: 60
     max_particles: 2000
-
-
-controller_server:
-  ros__parameters:
-    use_sim_time: true
-    controller_frequency: 20.0
-    min_x_velocity_threshold: 0.001
-    min_theta_velocity_threshold: 0.001
-    failure_tolerance: 0.3
-
+    min_particles: 500
+    odom_frame_id: odom
+    pf_err: 0.05
+    pf_z: 0.99
+    recovery_alpha_fast: 0.0
+    recovery_alpha_slow: 0.0
+    resample_interval: 1
+    robot_model_type: nav2_amcl::DifferentialMotionModel
+    save_pose_rate: 0.5
+    sigma_hit: 0.2
+    tf_broadcast: true
+    transform_tolerance: 1.0
+    update_min_a: 0.2
+    update_min_d: 0.25
+    z_hit: 0.5
+    z_max: 0.05
+    z_rand: 0.5
+    z_short: 0.05
+    scan_topic: scan
+    set_initial_pose: true
+    initial_pose:
+      x: 0.0
+      y: 0.0
+      z: 0.0
+      yaw: 0.0
 
 bt_navigator:
   ros__parameters:
@@ -29,8 +51,67 @@ bt_navigator:
     global_frame: map
     robot_base_frame: base_footprint
     odom_topic: /odom
-    default_bt_xml_filename: navigate_w_replanning_and_recovery.xml
+    bt_loop_duration: 10
+    default_server_timeout: 20
+    wait_for_service_timeout: 1000
+    # Overridden in route.launch.py with the installed route_nav.xml path.
+    default_nav_to_pose_bt_xml: ""
+    plugin_lib_names:
+      - route_path_to_goals_bt_node
+      - nav2_follow_path_action_bt_node
+      - nav2_rate_controller_bt_node
+      - nav2_pipeline_sequence_bt_node
+      - nav2_recovery_node_bt_node
+      - nav2_round_robin_node_bt_node
+      - nav2_goal_updated_condition_bt_node
+      - nav2_back_up_action_bt_node
+      - nav2_wait_action_bt_node
 
+controller_server:
+  ros__parameters:
+    use_sim_time: true
+    controller_frequency: 20.0
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.5
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 3.0
+    progress_checker_plugin: progress_checker
+    goal_checker_plugins: ["general_goal_checker"]
+    controller_plugins: ["FollowPath"]
+    progress_checker:
+      plugin: nav2_controller::SimpleProgressChecker
+      required_movement_radius: 0.15
+      movement_time_allowance: 30.0
+    general_goal_checker:
+      stateful: true
+      plugin: nav2_controller::SimpleGoalChecker
+      xy_goal_tolerance: 0.25
+      yaw_goal_tolerance: 0.25
+    FollowPath:
+      plugin: nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController
+      desired_linear_vel: 0.22
+      lookahead_dist: 0.30
+      min_lookahead_dist: 0.25
+      max_lookahead_dist: 0.40
+      lookahead_time: 1.5
+      rotate_to_heading_angular_vel: 0.9
+      transform_tolerance: 0.2
+      use_velocity_scaled_lookahead_dist: false
+      min_approach_linear_velocity: 0.05
+      approach_velocity_scaling_dist: 0.5
+      use_collision_detection: true
+      max_allowed_time_to_collision_up_to_carrot: 1.0
+      use_regulated_linear_velocity_scaling: true
+      use_cost_regulated_linear_velocity_scaling: true
+      cost_scaling_dist: 0.6
+      cost_scaling_gain: 1.0
+      inflation_cost_scaling_factor: 3.0
+      regulated_linear_scaling_min_radius: 0.6
+      regulated_linear_scaling_min_speed: 0.05
+      use_rotate_to_heading: true
+      rotate_to_heading_min_angle: 0.45
+      max_angular_accel: 2.5
+      max_robot_pose_search_dist: 3.0
 
 velocity_smoother:
   ros__parameters:
@@ -38,143 +119,167 @@ velocity_smoother:
     smoothing_frequency: 20.0
     scale_velocities: false
     feedback: OPEN_LOOP
-    max_velocity: [1.0, 0.0, 1.0]
-    min_velocity: [-1.0, 0.0, -1.0]
-
+    max_velocity: [0.3, 0.0, 1.0]
+    min_velocity: [-0.3, 0.0, -1.0]
+    max_accel: [1.5, 0.0, 2.5]
+    max_decel: [-1.5, 0.0, -2.5]
+    odom_topic: odom
+    odom_duration: 0.1
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 1.0
 
 map_server:
   ros__parameters:
     use_sim_time: true
-    yaml_filename: "/home/gagasaga/titan_ws/src/titan_nav/config/warehouse_map.yaml"
-
+    # Overridden in route.launch.py with maps/warehouse_map.yaml.
+    yaml_filename: ""
 
 route_server:
   ros__parameters:
     use_sim_time: true
-    global_frame: map
+    # Overridden in route.launch.py with maps/warehouse_graph_fixed.geojson.
+    graph_filepath: ""
     route_frame: map
     base_frame: base_footprint
-    graph_file: /home/gagasaga/titan_ws/src/titan_nav/config/warehouse_graph_fixed.geojson
-    max_node_search_radius: 3.0
-    default_edge_cost: 1.0
+    # Nodes are only a few meters apart. A multi-meter radius marks the next
+    # node complete while the robot is still in the previous aisle.
+    radius_to_achieve_node: 0.6
+    boundary_radius_to_achieve_node: 0.5
+    smooth_corners: false
+    smoothing_radius: 0.0
+    path_density: 0.1
+    max_planning_time: 2.0
+    costmap_topic: global_costmap/costmap_raw
+    # A blocked aisle is expensive, so another free aisle is preferred,
+    # but the edge stays usable so a local detour can still rejoin it.
+    edge_cost_functions: ["DistanceScorer", "CostmapScorer"]
+    DistanceScorer:
+      plugin: nav2_route::DistanceScorer
+    CostmapScorer:
+      plugin: nav2_route::CostmapScorer
+      weight: 1.0
+      use_maximum: true
+      invalid_on_collision: false
+      invalid_off_map: false
+      max_cost: 253.0
+      check_resolution: 1
 
+planner_server:
+  ros__parameters:
+    use_sim_time: true
+    expected_planner_frequency: 5.0
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: nav2_navfn_planner/NavfnPlanner
+      tolerance: 0.30
+      use_astar: true
+      allow_unknown: true
 
 global_costmap:
   global_costmap:
     ros__parameters:
       use_sim_time: true
-
-      # Frames
       global_frame: map
       robot_base_frame: base_footprint
-      transform_tolerance: 0.3
-
-      # Robot geometry (pick ONE)
-      robot_radius: 0.25
-      # footprint: "[[0.3, 0.2], [0.3, -0.2], [-0.3, -0.2], [-0.3, 0.2]]"
-
-      # Map behavior
+      transform_tolerance: 0.5
+      robot_radius: 0.22
       resolution: 0.05
       track_unknown_space: true
       rolling_window: false
-
-      # Update / publish
       update_frequency: 5.0
       publish_frequency: 2.0
-      expected_update_rate: 5.0
       always_send_full_costmap: true
-
-      # Lifecycle safety
-      clear_on_shutdown: true
-      publish_voxel_map: false
-
-      plugins:
-        - static_layer
-        - obstacle_layer
-        - inflation_layer
-
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
       static_layer:
         plugin: nav2_costmap_2d::StaticLayer
         map_subscribe_transient_local: true
-
       obstacle_layer:
         plugin: nav2_costmap_2d::ObstacleLayer
         enabled: true
         observation_sources: scan
         scan:
-          topic: scan
+          topic: /scan
+          sensor_frame: Lidar_Link
           data_type: LaserScan
           max_obstacle_height: 2.0
           clearing: true
           marking: true
-          observation_persistence: 0.0
-          raytrace_range: 8.0
-          obstacle_range: 6.0
-
+          raytrace_max_range: 8.0
+          raytrace_min_range: 0.0
+          obstacle_max_range: 6.0
+          obstacle_min_range: 0.0
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
-        enabled: true
-        inflation_radius: 0.6
-        cost_scaling_factor: 10.0
-
+        inflation_radius: 0.55
+        cost_scaling_factor: 3.0
 
 local_costmap:
   local_costmap:
     ros__parameters:
       use_sim_time: true
-
-      # Frames
       global_frame: odom
       robot_base_frame: base_footprint
-      transform_tolerance: 0.2
-
-      # Robot geometry
-      robot_radius: 0.25
-      # footprint: "[[0.3, 0.2], [0.3, -0.2], [-0.3, -0.2], [-0.3, 0.2]]"
-
-      # Rolling window
+      transform_tolerance: 0.3
+      robot_radius: 0.22
       rolling_window: true
-      width: 6.0
-      height: 6.0
+      width: 20
+      height: 20
       resolution: 0.05
-
-      # Update / publish
       update_frequency: 10.0
       publish_frequency: 5.0
-      expected_update_rate: 10.0
       always_send_full_costmap: true
-
-      # Lifecycle safety
-      clear_on_shutdown: true
-      publish_voxel_map: false
-
-      plugins:
-        - obstacle_layer
-        - inflation_layer
-
+      plugins: ["obstacle_layer", "inflation_layer"]
       obstacle_layer:
         plugin: nav2_costmap_2d::ObstacleLayer
         enabled: true
         observation_sources: scan
         scan:
-          topic: scan
+          topic: /scan
+          sensor_frame: Lidar_Link
           data_type: LaserScan
           max_obstacle_height: 2.0
           clearing: true
           marking: true
-          observation_persistence: 0.0
-          raytrace_range: 6.0
-          obstacle_range: 5.0
-
+          raytrace_max_range: 6.0
+          raytrace_min_range: 0.0
+          obstacle_max_range: 5.0
+          obstacle_min_range: 0.0
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
-        enabled: true
-        inflation_radius: 0.5
-        cost_scaling_factor: 10.0
+        inflation_radius: 0.55
+        cost_scaling_factor: 3.0
 
-
+behavior_server:
+  ros__parameters:
+    use_sim_time: true
+    costmap_topic: local_costmap/costmap_raw
+    footprint_topic: local_costmap/published_footprint
+    cycle_frequency: 10.0
+    behavior_plugins: ["spin", "backup", "wait"]
+    spin:
+      plugin: nav2_behaviors/Spin
+    backup:
+      plugin: nav2_behaviors/BackUp
+    wait:
+      plugin: nav2_behaviors/Wait
+    global_frame: odom
+    robot_base_frame: base_footprint
+    transform_tolerance: 0.2
+    simulate_ahead_time: 2.0
+    max_rotational_vel: 1.0
+    min_rotational_vel: 0.4
+    rotational_acc_lim: 3.2
 
 lifecycle_manager_navigation:
   ros__parameters:
     use_sim_time: true
     autostart: true
+    node_names:
+      - map_server
+      - amcl
+      - planner_server
+      - controller_server
+      - route_server
+      - behavior_server
+      - bt_navigator
+      - velocity_smoother

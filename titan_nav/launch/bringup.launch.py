@@ -1,8 +1,9 @@
 #!/usr/bin/python3
 
+import os
 from os.path import join
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, SetEnvironmentVariable
 from launch.substitutions import LaunchConfiguration
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from ament_index_python.packages import get_package_share_directory
@@ -14,6 +15,13 @@ def generate_launch_description():
     gz_sim_share = get_package_share_directory("ros_gz_sim")
 
     world_file = LaunchConfiguration("world_file")
+    model_path = join(titan_bot_path, "models")
+    ign_resource_path = os.pathsep.join(
+        p for p in (model_path, os.environ.get("IGN_GAZEBO_RESOURCE_PATH", "")) if p
+    )
+    gz_resource_path = os.pathsep.join(
+        p for p in (model_path, os.environ.get("GZ_SIM_RESOURCE_PATH", "")) if p
+    )
 
     gz_sim = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -40,6 +48,8 @@ def generate_launch_description():
             "use_sim_time",
             default_value="true"
         ),
+        SetEnvironmentVariable("IGN_GAZEBO_RESOURCE_PATH", ign_resource_path),
+        SetEnvironmentVariable("GZ_SIM_RESOURCE_PATH", gz_resource_path),
         gz_sim,
         spawn_titan_bot_node
     ])

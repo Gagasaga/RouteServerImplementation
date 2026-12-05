@@ -15,44 +15,40 @@ find_package(teleop_twist_joy REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(visualization_msgs REQUIRED)
 find_package(nav2_msgs REQUIRED)
+find_package(nav2_util REQUIRED)
+find_package(nav2_costmap_2d REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(behaviortree_cpp_v3 REQUIRED)
+find_package(rclcpp_action REQUIRED)
+find_package(tf2_ros REQUIRED)
 
+add_library(route_path_to_goals_bt_node SHARED
+  src/route_path_to_goals_bt_node.cpp
+)
+ament_target_dependencies(route_path_to_goals_bt_node
+  behaviortree_cpp_v3
+  geometry_msgs
+  nav_msgs
+  nav2_msgs
+  nav2_util
+  nav2_costmap_2d
+  rclcpp
+  rclcpp_action
+  tf2_ros
+)
+target_compile_features(route_path_to_goals_bt_node PUBLIC cxx_std_17)
+target_compile_definitions(route_path_to_goals_bt_node PRIVATE BT_PLUGIN_EXPORT)
+
+install(TARGETS route_path_to_goals_bt_node
+  ARCHIVE DESTINATION lib
+  LIBRARY DESTINATION lib
+  RUNTIME DESTINATION bin
+)
 
 install(
   DIRECTORY launch urdf config models worlds maps
   DESTINATION share/${PROJECT_NAME}
 )
-
-
-
-add_executable(planner_metric_node src/planner_metric_node.cpp)
-add_executable(controller_dynamics_node src/controller_dynamics_node.cpp)
-add_executable(joy_node src/joy_node.cpp)
-
-
-
-install(TARGETS
-  planner_metric_node
-  DESTINATION lib/${PROJECT_NAME}
-)
-ament_target_dependencies(planner_metric_node
-  rclcpp
-  nav_msgs
-)
-install(TARGETS
-  controller_dynamics_node
-  DESTINATION lib/${PROJECT_NAME}
-)
-ament_target_dependencies(controller_dynamics_node
-  rclcpp
-  geometry_msgs
-)
-install(TARGETS
-  joy_node
-  DESTINATION lib/${PROJECT_NAME})
-ament_target_dependencies(joy_node rclcpp sensor_msgs)
-
-
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)

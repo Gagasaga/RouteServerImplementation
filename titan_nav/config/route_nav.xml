@@ -1,14 +1,23 @@
 <root main_tree_to_execute="MainTree">
   <BehaviorTree ID="MainTree">
-
-    <Sequence>
-      <ComputeRoute route="{route}" />
-
-      <!-- custom node or Python node that extracts poses -->
-      <ExtractRouteWaypoints route="{route}" poses="{poses}" />
-
-      <NavigateThroughPoses poses="{poses}" />
-    </Sequence>
-
+    <!-- One path is published to the controller.
+         RouteTrackingPath keeps the route polyline (sharp corners)
+         and, only while that polyline is blocked, swaps in a single
+         global-planner detour that rejoins the route. -->
+    <RecoveryNode number_of_retries="4" name="NavigateRecovery">
+      <PipelineSequence name="TrackRouteOrDetour">
+        <RateController hz="2.0">
+          <RouteTrackingPath goal="{goal}" path="{path}"/>
+        </RateController>
+        <FollowPath path="{path}" controller_id="FollowPath"/>
+      </PipelineSequence>
+      <ReactiveFallback name="RecoveryFallback">
+        <GoalUpdated/>
+        <RoundRobin name="RecoveryActions">
+          <BackUp backup_dist="0.25" backup_speed="0.08"/>
+          <Wait wait_duration="1"/>
+        </RoundRobin>
+      </ReactiveFallback>
+    </RecoveryNode>
   </BehaviorTree>
 </root>
