@@ -38,7 +38,10 @@ amcl:
     z_rand: 0.5
     z_short: 0.05
     scan_topic: scan
+    # Spawn in small_warehouse.world is the map origin. AMCL still waits for
+    # /initialpose unless this is set, and a reset must use the same pose.
     set_initial_pose: true
+    always_reset_initial_pose: true
     initial_pose:
       x: 0.0
       y: 0.0

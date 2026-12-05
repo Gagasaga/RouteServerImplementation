@@ -4,6 +4,7 @@
 import os
 
 from launch import LaunchDescription
+from launch.actions import ExecuteProcess
 from launch_ros.actions import Node
 from ament_index_python.packages import get_package_share_directory
 
@@ -135,6 +136,14 @@ def generate_launch_description():
         parameters=[{'use_sim_time': True}],
     )
 
+    # rsp.launch.py spawns the robot at (0, 0, yaw 0), which is the map origin.
+    # Publishing /initialpose after AMCL is active is the same as a 2D Pose
+    # Estimate, and it is what actually seeds the particle filter.
+    set_initial_pose = ExecuteProcess(
+        cmd=['python3', os.path.join(share, 'launch', 'set_initial_pose.py')],
+        output='screen',
+    )
+
     return LaunchDescription([
         map_server,
         amcl,
@@ -146,4 +155,5 @@ def generate_launch_description():
         velocity_smoother,
         lifecycle_manager,
         rviz,
+        set_initial_pose,
     ])
